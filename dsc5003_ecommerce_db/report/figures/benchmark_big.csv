@@ -1,0 +1,7 @@
+query,with_index_ms,without_index_ms,speedup
+Q1 Point lookup: customer by phone,3.978,10.069,2.5
+Q2 Order history: orders of one customer,3.845,83.913,21.8
+Q3 Ops filter: status + date range,12.149,139.214,11.5
+Q4 Product drill-down: lines of one product,4.057,158.403,39.0
+Q5 Product search: name prefix (LIKE),3.736,4.829,1.3
+Q6 Heavy analytics: full join + group-by,6976.387,2369.404,0.3

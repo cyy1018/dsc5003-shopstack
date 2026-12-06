@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShopStack · Order Management</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --accent:#38bdf8; --text:#e2e8f0; --muted:#94a3b8; --ok:#34d399; --err:#f87171; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:"Segoe UI",Helvetica,Arial,sans-serif; }
+  body { background:var(--bg); color:var(--text); }
+  header { padding:16px 28px; background:var(--panel); display:flex; align-items:baseline; gap:14px; border-bottom:1px solid #334155;}
+  header h1 { font-size:20px; color:var(--accent);}
+  header span { color:var(--muted); font-size:13px;}
+  nav { display:flex; gap:6px; padding:10px 28px; background:#172033;}
+  nav button { background:none; border:1px solid #334155; color:var(--muted); padding:7px 16px; border-radius:8px; cursor:pointer; font-size:14px;}
+  nav button.active { background:var(--accent); color:#0f172a; border-color:var(--accent); font-weight:600;}
+  main { padding:24px 28px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; margin-bottom:22px;}
+  .card { background:var(--panel); border-radius:12px; padding:16px 18px;}
+  .card .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em;}
+  .card .v { font-size:24px; font-weight:700; margin-top:6px;}
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width:1000px){ .grid2{grid-template-columns:1fr;} }
+  .panel { background:var(--panel); border-radius:12px; padding:18px; margin-bottom:18px;}
+  .panel h3 { font-size:15px; margin-bottom:6px; color:var(--accent);}
+  .elapsed { color:var(--muted); font-size:12px; margin-bottom:10px;}
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px;}
+  th, td { text-align:left; padding:7px 9px; border-bottom:1px solid #334155;}
+  th { color:var(--muted); font-weight:600;}
+  tr:hover td { background:#263449;}
+  input, select { background:#0f172a; border:1px solid #334155; color:var(--text); padding:8px 10px; border-radius:8px; font-size:14px;}
+  .btn { background:var(--accent); border:none; color:#0f172a; padding:8px 18px; border-radius:8px; cursor:pointer; font-weight:600; font-size:14px;}
+  .btn:disabled{opacity:.5;cursor:default;}
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;}
+  .msg { margin-top:10px; font-size:14px;}
+  .msg.ok{color:var(--ok);} .msg.err{color:var(--err);}
+  .tag { padding:2px 10px; border-radius:99px; font-size:12px; font-weight:600;}
+  .PENDING{background:#475569;} .PAID{background:#0369a1;} .SHIPPED{background:#a16207;}
+  .DELIVERED{background:#15803d;} .CANCELLED{background:#b91c1c;}
+  canvas { max-width:100%; }
+</style>
+</head>
+<body>
+<header><h1>ShopStack</h1><span>Relational-Database Powered E-commerce Order Management · DSC5003</span></header>
+<nav>
+  <button class="active" data-tab="analytics">Analytics</button>
+  <button data-tab="orders">Orders</button>
+  <button data-tab="place">Place Order</button>
+  <button data-tab="products">Products</button>
+  <button data-tab="customers">Customers</button>
+</nav>
+<main>
+
+<section id="tab-analytics">
+  <div class="cards" id="kpis"></div>
+  <div class="grid2">
+    <div class="panel"><h3>Revenue by Month</h3><div class="elapsed" id="el-rev"></div><canvas id="ch-rev" height="220"></canvas></div>
+    <div class="panel"><h3>Revenue Share by Category</h3><div class="elapsed" id="el-cat"></div><canvas id="ch-cat" height="220"></canvas></div>
+    <div class="panel"><h3>Top 10 Customers by Lifetime Value</h3><div class="elapsed" id="el-tc"></div><table id="tb-tc"></table></div>
+    <div class="panel"><h3>Top 10 Best-Selling Products</h3><div class="elapsed" id="el-tp"></div><table id="tb-tp"></table></div>
+  </div>
+</section>
+
+<section id="tab-orders" style="display:none">
+  <div class="panel">
+    <div class="row">
+      <select id="f-status"><option value="">All statuses</option>
+        <option>PENDING</option><option>PAID</option><option>SHIPPED</option>
+        <option>DELIVERED</option><option>CANCELLED</option></select>
+      <input type="date" id="f-from"><input type="date" id="f-to">
+      <button class="btn" onclick="loadOrders()">Search</button>
+      <input id="f-oid" placeholder="Order ID" style="width:110px">
+      <button class="btn" onclick="loadOrderDetail()">Detail</button>
+    </div>
+    <table id="tb-orders"></table>
+  </div>
+  <div class="panel" id="order-detail" style="display:none"><h3>Order Detail</h3><div id="od-body"></div></div>
+</section>
+
+<section id="tab-place" style="display:none">
+  <div class="panel" style="max-width:640px">
+    <h3>Place a New Order (single ACID transaction)</h3>
+    <div class="row"><input id="p-cid" placeholder="Customer ID" style="width:130px">
+      <select id="p-method"><option>CREDIT_CARD</option><option>BOLETO</option>
+        <option>VOUCHER</option><option>DEBIT_CARD</option></select></div>
+    <div id="p-lines"></div>
+    <div class="row"><button class="btn" onclick="addLine()">+ Add item</button>
+      <button class="btn" onclick="submitOrder()">Submit Order</button></div>
+    <div class="msg" id="p-msg"></div>
+  </div>
+</section>
+
+<section id="tab-products" style="display:none">
+  <div class="panel">
+    <div class="row"><input id="f-pname" placeholder="Product name prefix…">
+      <select id="f-cat"><option value="">All categories</option></select>
+      <button class="btn" onclick="loadProducts()">Search</button></div>
+    <table id="tb-products"></table>
+  </div>
+</section>
+
+<section id="tab-customers" style="display:none">
+  <div class="panel">
+    <div class="row"><input id="f-cq" placeholder="Email prefix or name…">
+      <button class="btn" onclick="loadCustomers()">Search</button>
+      <input id="f-cid" placeholder="Customer ID" style="width:130px">
+      <button class="btn" onclick="loadCustomerDetail()">Order history</button></div>
+    <table id="tb-customers"></table>
+    <div id="cust-history"></div>
+  </div>
+</section>
+
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+let charts = {};
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('main section').forEach(s => s.style.display = 'none');
+  $('#tab-' + b.dataset.tab).style.display = 'block';
+  if (b.dataset.tab === 'analytics') loadAnalytics();
+  if (b.dataset.tab === 'orders') loadOrders();
+  if (b.dataset.tab === 'products') loadProducts();
+  if (b.dataset.tab === 'customers') loadCustomers();
+});
+
+function tbl(el, heads, rows) {
+  el.innerHTML = '<tr>' + heads.map(h=>`<th>${h}</th>`).join('') + '</tr>' +
+    rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+}
+function lineChart(id, labels, data, label) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), {type:'line', data:{labels, datasets:[{label, data,
+    borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,.15)', fill:true, tension:.3}]},
+    options:{plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#94a3b8'}}, y:{ticks:{color:'#94a3b8'}}}}});
+}
+function pieChart(id, labels, data) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), {type:'doughnut', data:{labels, datasets:[{data,
+    backgroundColor:['#38bdf8','#34d399','#fbbf24','#f87171','#a78bfa','#f472b6','#22d3ee','#fb923c','#4ade80','#e879f9','#94a3b8','#fde047','#2dd4bf','#c084fc','#fca5a5','#93c5fd','#bef264','#fdba74','#67e8f9','#d8b4fe']}]},
+    options:{plugins:{legend:{position:'right', labels:{color:'#94a3b8', boxWidth:12, font:{size:11}}}}}});
+}
+
+async function loadAnalytics() {
+  const s = await (await fetch('/api/analytics/summary')).json();
+  $('#kpis').innerHTML = [['Customers',fmt(s.customers)],['Products',fmt(s.products)],
+    ['Orders',fmt(s.orders)],['Revenue (BRL)',fmt(s.revenue)],['Avg. basket (BRL)',fmt(s.avg_basket)]]
+    .map(([k,v])=>`<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const rev = await (await fetch('/api/analytics/revenue-by-month')).json();
+  $('#el-rev').textContent = `query executed in ${rev.elapsed_ms.toFixed(1)} ms`;
+  lineChart('#ch-rev', rev.data.map(d=>d.month), rev.data.map(d=>d.revenue), 'Revenue');
+  const cat = await (await fetch('/api/analytics/category-share')).json();
+  $('#el-cat').textContent = `query executed in ${cat.elapsed_ms.toFixed(1)} ms`;
+  pieChart('#ch-cat', cat.data.map(d=>d.category), cat.data.map(d=>d.revenue));
+  const tc = await (await fetch('/api/analytics/top-customers')).json();
+  $('#el-tc').textContent = `query executed in ${tc.elapsed_ms.toFixed(1)} ms`;
+  tbl($('#tb-tc'), ['ID','Name','Orders','Lifetime value'],
+    tc.data.map(d=>[d.customer_id, d.name, d.num_orders, 'R$ '+fmt(d.lifetime_value)]));
+  const tp = await (await fetch('/api/analytics/top-products')).json();
+  $('#el-tp').textContent = `query executed in ${tp.elapsed_ms.toFixed(1)} ms`;
+  tbl($('#tb-tp'), ['ID','Product','Category','Units','Revenue'],
+    tp.data.map(d=>[d.product_id, d.name, d.category, fmt(d.units_sold), 'R$ '+fmt(d.revenue)]));
+}
+
+async function loadOrders() {
+  const p = new URLSearchParams();
+  if ($('#f-status').value) p.set('status', $('#f-status').value);
+  if ($('#f-from').value) p.set('from', $('#f-from').value);
+  if ($('#f-to').value) p.set('to', $('#f-to').value);
+  const data = await (await fetch('/api/orders?' + p)).json();
+  tbl($('#tb-orders'), ['Order','Date','Customer','Items','Total','Status'],
+    data.map(d=>[d.order_id, d.order_date, d.customer_name, d.distinct_items,
+      'R$ '+fmt(d.computed_total ?? 0), `<span class="tag ${d.status}">${d.status}</span>`]));
+}
+
+async function loadOrderDetail() {
+  const oid = $('#f-oid').value; if (!oid) return;
+  const r = await fetch('/api/orders/' + oid);
+  const d = await r.json();
+  if (d.error) { alert(d.error); return; }
+  $('#order-detail').style.display = 'block';
+  $('#od-body').innerHTML = `
+    <p style="margin-bottom:8px">Order #${d.order.order_id} · ${d.order.order_date} ·
+      <span class="tag ${d.order.status}">${d.order.status}</span> ·
+      ${d.order.customer_name} (${d.order.customer_email})</p>
+    <table><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr>
+      ${d.items.map(i=>`<tr><td>${i.name}</td><td>${i.quantity}</td><td>R$ ${fmt(i.unit_price)}</td><td>R$ ${fmt(i.line_total)}</td></tr>`).join('')}
+    </table>
+    ${d.payment ? `<p style="margin-top:8px;color:#94a3b8">Paid R$ ${fmt(d.payment.amount)} via ${d.payment.method} at ${d.payment.paid_at}</p>` : '<p style="margin-top:8px;color:#94a3b8">No payment recorded.</p>'}
+    <div class="row" style="margin-top:10px">
+      <select id="od-status"><option>PENDING</option><option>PAID</option><option>SHIPPED</option><option>DELIVERED</option><option>CANCELLED</option></select>
+      <button class="btn" onclick="updateStatus(${d.order.order_id})">Update status</button></div>`;
+  $('#od-status').value = d.order.status;
+}
+
+async function updateStatus(oid) {
+  const r = await fetch(`/api/orders/${oid}/status`, {method:'PATCH',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:$('#od-status').value})});
+  const d = await r.json();
+  alert(d.error ? d.error : `Order ${oid} -> ${d.status}`);
+  loadOrders();
+}
+
+function addLine() {
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.innerHTML = `<input class="p-pid" placeholder="Product ID" style="width:120px">
+    <input class="p-qty" type="number" min="1" value="1" style="width:80px">`;
+  $('#p-lines').appendChild(div);
+}
+addLine(); addLine();
+
+async function submitOrder() {
+  const items = [...document.querySelectorAll('#p-lines .row')]
+    .map(r => ({product_id:+r.querySelector('.p-pid').value, quantity:+r.querySelector('.p-qty').value}))
+    .filter(i => i.product_id > 0 && i.quantity > 0);
+  const r = await fetch('/api/orders', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({customer_id:+$('#p-cid').value, items, method:$('#p-method').value})});
+  const d = await r.json();
+  const m = $('#p-msg');
+  if (d.error) { m.className='msg err'; m.textContent = `Rolled back: ${d.error}`; }
+  else { m.className='msg ok'; m.textContent = `Order #${d.order_id} created & paid — R$ ${fmt(d.total_amount)} (committed atomically)`; }
+}
+
+async function loadProducts() {
+  if (!$('#f-cat').options.length || $('#f-cat').options.length === 1) {
+    const cats = await (await fetch('/api/categories')).json();
+    cats.forEach(c => $('#f-cat').add(new Option(c.name, c.category_id)));
+  }
+  const p = new URLSearchParams();
+  if ($('#f-pname').value) p.set('q', $('#f-pname').value);
+  if ($('#f-cat').value) p.set('category', $('#f-cat').value);
+  const data = await (await fetch('/api/products?' + p)).json();
+  tbl($('#tb-products'), ['ID','SKU','Name','Category','Price','Stock'],
+    data.map(d=>[d.product_id, d.sku, d.name, d.category_name, 'R$ '+fmt(d.unit_price), d.stock_qty]));
+}
+
+async function loadCustomers() {
+  const p = new URLSearchParams();
+  if ($('#f-cq').value) p.set('q', $('#f-cq').value);
+  const data = await (await fetch('/api/customers?' + p)).json();
+  tbl($('#tb-customers'), ['ID','Name','Email','City','Registered'],
+    data.map(d=>[d.customer_id, d.name, d.email, d.city, d.registered_at]));
+}
+
+async function loadCustomerDetail() {
+  const cid = $('#f-cid').value; if (!cid) return;
+  const d = await (await fetch('/api/customers/' + cid)).json();
+  if (d.error) { alert(d.error); return; }
+  $('#cust-history').innerHTML = `<h3 style="margin-top:14px">${d.customer.name} — order history</h3>
+    <table><tr><th>Order</th><th>Date</th><th>Status</th><th>Total</th></tr>
+    ${d.orders.map(o=>`<tr><td>${o.order_id}</td><td>${o.order_date}</td>
+      <td><span class="tag ${o.status}">${o.status}</span></td><td>R$ ${fmt(o.total_amount)}</td></tr>`).join('')}</table>`;
+}
+
+loadAnalytics();
+</script>
+</body>
+</html>

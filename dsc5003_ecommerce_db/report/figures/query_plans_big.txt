@@ -1,0 +1,24 @@
+== Q1 Point lookup: customer by phone ==
+WITH index:    3 0 43 SEARCH customers USING INDEX idx_customers_phone (phone=?)
+WITHOUT index: 2 0 172 SCAN customers
+
+== Q2 Order history: orders of one customer ==
+WITH index:    4 0 70 SEARCH orders USING INDEX idx_orders_customer (customer_id=?)
+WITHOUT index: 3 0 216 SCAN orders | 15 0 0 USE TEMP B-TREE FOR ORDER BY
+
+== Q3 Ops filter: status + date range ==
+WITH index:    3 0 131 SEARCH orders USING COVERING INDEX idx_orders_status_date (status=? AND order_date>? AND order_date<?)
+WITHOUT index: 3 0 216 SCAN orders
+
+== Q4 Product drill-down: lines of one product ==
+WITH index:    3 0 101 SEARCH oi USING INDEX idx_items_product (product_id=?)
+WITHOUT index: 2 0 226 SCAN oi
+
+== Q5 Product search: name prefix (LIKE) ==
+WITH index:    5 0 97 SEARCH products USING INDEX idx_products_name (name>? AND name<?) | 29 0 0 USE TEMP B-TREE FOR ORDER BY
+WITHOUT index: 4 0 148 SCAN products | 21 0 0 USE TEMP B-TREE FOR ORDER BY
+
+== Q6 Heavy analytics: full join + group-by ==
+WITH index:    11 0 148 SCAN p | 13 0 101 SEARCH oi USING INDEX idx_items_product (product_id=?) | 19 0 0 BLOOM FILTER ON o (order_id=?) | 27 0 45 SEARCH o USING INTEGER PRIMARY KEY (rowid=?) | 69 0 0 USE TEMP B-TREE FOR ORDER BY
+WITHOUT index: 10 0 226 SCAN oi | 12 0 40 SEARCH p USING INTEGER PRIMARY KEY (rowid=?) | 15 0 45 SEARCH o USING INTEGER PRIMARY KEY (rowid=?) | 20 0 0 USE TEMP B-TREE FOR GROUP BY | 64 0 0 USE TEMP B-TREE FOR ORDER BY
+
